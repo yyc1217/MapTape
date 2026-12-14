@@ -9,7 +9,10 @@
 	</head>
 
 	<body>
-        <audio id="audio" controls>
+        <div class="switch">
+            <input type="checkbox" id="enableDolby" /><label for="enableDolby">Dolby</label>
+        </div>
+        <audio id="audio" controls data-dolby-src="../audios/nightmarket.mp4">
             <source src="../audios/nightmarket.m4a" type="audio/mp4">
             <source src="../audios/nightmarket.wav" type="audio/wav">
             Your browser does not support the audio element.

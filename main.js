@@ -68,6 +68,46 @@ MapTapePlayer = function(map, path, audioSelector) {
     var map = map;
     var audio = document.querySelectorAll(audioSelector)[0];
     audio.volume = 0.5;
+
+    // Dolby Digital Plus (E-AC-3) version of the track, played only when the browser can decode it.
+    var dolbySrc = audio.getAttribute('data-dolby-src');
+    var isDolbySupported = !!dolbySrc && audio.canPlayType('audio/mp4; codecs="ec-3"') !== '';
+    var isDolbyEnabled = isDolbySupported;
+
+    // Switch between the Dolby track and the default <source> list, keeping the playback position.
+    var switchSource = function() {
+        var currentTime = audio.currentTime;
+        var wasPlaying = !audio.paused;
+
+        if (isDolbyEnabled) {
+            audio.src = dolbySrc;
+        } else {
+            audio.removeAttribute('src');
+        }
+
+        audio.addEventListener('loadedmetadata', function restore() {
+            audio.removeEventListener('loadedmetadata', restore);
+            audio.currentTime = currentTime;
+            if (wasPlaying) {
+                play();
+            }
+        });
+        audio.load();
+    };
+
+    var play = function() {
+        var playPromise = audio.play();
+        if (playPromise && playPromise.catch) {
+            // Autoplay may be blocked by the browser; user can press play on the controls.
+            playPromise.catch(function(e) {
+                console.log('Autoplay blocked: ', e);
+            });
+        }
+    };
+
+    if (isDolbyEnabled) {
+        audio.src = dolbySrc;
+    }
     
     var pointer = new google.maps.Marker({
         position : points[0],
@@ -97,21 +137,46 @@ MapTapePlayer = function(map, path, audioSelector) {
     };
 
     return {
-        play: function() {
-            var playPromise = audio.play();
-            if (playPromise && playPromise.catch) {
-                // Autoplay may be blocked by the browser; user can press play on the controls.
-                playPromise.catch(function(e) {
-                    console.log('Autoplay blocked: ', e);
-                });
-            }
-        },
-        
+        play: play,
+
         pause: function() {
             audio.pause();
+        },
+
+        dolby: {
+            isSupported: function() {
+                return isDolbySupported;
+            },
+
+            isEnabled: function() {
+                return isDolbyEnabled;
+            },
+
+            setEnabled: function(enabled) {
+                if (!isDolbySupported || enabled === isDolbyEnabled) {
+                    return;
+                }
+                isDolbyEnabled = enabled;
+                switchSource();
+            }
         }
     };
     
+};
+
+DolbySwitch = function(player, dolbySwitchSelector) {
+
+    var dolbySwitch = document.querySelectorAll(dolbySwitchSelector)[0];
+    if (!dolbySwitch || !player.dolby.isSupported()) {
+        return;
+    }
+    dolbySwitch.style.display = 'block';
+
+    var check = dolbySwitch.querySelectorAll('input[type=checkbox]')[0];
+    check.checked = player.dolby.isEnabled();
+    check.onchange = function(e) {
+        player.dolby.setEnabled(e.target.checked);
+    };
 };
 
 var player;
@@ -130,4 +195,5 @@ function init() {
         player.play();
     });
 
+    new DolbySwitch(player, '.switch');
 };
